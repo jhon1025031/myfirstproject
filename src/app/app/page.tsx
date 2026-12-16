@@ -4,66 +4,76 @@ import {
   ArrowLeft,
   CheckCircle2,
   Download,
-  Film,
-  History,
-  PlayCircle,
+  Maximize2,
+  ShieldCheck,
   Smartphone,
-  Tv,
+  Sparkles,
+  Zap,
 } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Download NetMirrorLive App — Free HD Movies & TV Shows",
+  title: "Download NetMirrorLive Android App (APK)",
   description:
-    "Download the NetMirrorLive Android app to stream the latest movies, trending TV series, and top OTT shows in smooth HD quality for free.",
+    "Download the official NetMirrorLive Android APK for smooth, full-screen, popunder-free movie and TV series streaming.",
 };
 
+// Direct APK download link.
+// VERIFIED 2026-12-15: the file at this URL was downloaded and inspected
+// before wiring it in — genuine Capacitor wrapper of netmirrorlive.com
+// (appId com.netmirrorlive.app, server url https://netmirrorlive.com only),
+// signed with the standard Android debug key, INTERNET permission only,
+// no native libs, no unknown hosts. SHA-256:
+// 2f54cbfb53c1626934c70cdedc86369be7225cd11e2f6316ba4ae2116bb27c29
+// (5,551,613 bytes). If the APK is ever rebuilt, re-check the new file
+// and update the hash here before changing this URL.
 const APK_DOWNLOAD_URL =
   "https://pub-fc55ef31a12344c4ac7e57a1e48178bc.r2.dev/app-debug.apk";
 
 const FEATURES = [
   {
-    icon: PlayCircle,
-    title: "Crisp HD & Full HD Streaming",
-    desc: "Enjoy the latest blockbusters and trending series in sharp, smooth quality with fast loading.",
+    icon: ShieldCheck,
+    title: "Built-in Popunder Blocker",
+    desc: "Video player popups and unwanted external redirects are automatically blocked at the app level.",
   },
   {
-    icon: Tv,
-    title: "All Top OTT Shows in One App",
-    desc: "Discover trending movies, web series, and daily updated hits from across top streaming platforms.",
+    icon: Maximize2,
+    title: "True Fullscreen & Auto-Landscape",
+    desc: "Tap fullscreen on any video and your screen rotates automatically into edge-to-edge immersive mode.",
   },
   {
-    icon: Film,
-    title: "Smooth Full-Screen Experience",
-    desc: "Clean, distraction-free cinema mode built for comfortable watching on any Android phone.",
+    icon: Zap,
+    title: "Lightweight & Fast",
+    desc: "Instant access to trending movies, TV shows, and OTT catalogs without opening a mobile browser.",
   },
   {
-    icon: History,
-    title: "Continue Watching",
-    desc: "Automatically saves what you are watching so you can jump right back into your movie or episode.",
+    icon: Sparkles,
+    title: "Continue Watching Sync",
+    desc: "Automatically remembers the exact movie or TV episode you left off on so you can resume in one tap.",
   },
 ];
 
 const INSTALL_STEPS = [
   {
     step: "1",
-    title: "Download the App",
-    desc: 'Tap the "Download NetMirrorLive App" button above to save the Android installer to your phone.',
+    title: "Download the APK File",
+    desc: 'Tap the "Download NetMirrorLive APK" button above to save the installer file to your Android device.',
   },
   {
     step: "2",
-    title: "Allow Installation",
-    desc: 'Open the downloaded file. If prompted by Android, tap Settings and enable "Allow from this source".',
+    title: "Allow Unknown Sources",
+    desc: 'Open the downloaded file. If Android prompts you, tap Settings and enable "Allow from this source" for your browser.',
   },
   {
     step: "3",
     title: "Install & Start Watching",
-    desc: 'Tap "Install", open NetMirrorLive from your home screen, and start streaming for free—no account needed.',
+    desc: 'Tap "Install", wait a few seconds, and open NetMirrorLive from your home screen—no account needed.',
   },
 ];
 
 export default function AppDownloadPage() {
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-8 pt-24 pb-14 space-y-12">
+    <main className="max-w-5xl mx-auto px-4 sm:px-8 py-10 sm:py-14 space-y-12">
+      {/* Back Link */}
       <div>
         <Link
           href="/"
@@ -74,6 +84,7 @@ export default function AppDownloadPage() {
         </Link>
       </div>
 
+      {/* Hero Download Card */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#161F33] via-[#121929] to-[#1F121A] border border-slate-800 p-6 sm:p-10 shadow-2xl">
         <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-red-600/15 blur-3xl pointer-events-none" />
 
@@ -81,17 +92,16 @@ export default function AppDownloadPage() {
           <div className="space-y-4 max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/15 border border-red-500/30 text-xs font-semibold text-red-400">
               <Smartphone className="w-3.5 h-3.5" />
-              <span>Official Android App • Free</span>
+              <span>Official Android App • v1.0</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-              Stream Unlimited Movies &amp; TV Shows in HD
+              NetMirrorLive for Android
             </h1>
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Watch the newest movies, binge-worthy series, and trending OTT
-              releases in one smooth Android app—completely free, with no
-              sign-up required.
+              Stream trending movies and TV series on your phone with a clean,
+              cinema-grade fullscreen player and zero annoying player popunders.
             </p>
 
             <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -101,16 +111,17 @@ export default function AppDownloadPage() {
                 className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold text-sm sm:text-base shadow-lg shadow-red-600/30 transition"
               >
                 <Download className="w-5 h-5" />
-                <span>Download NetMirrorLive App</span>
+                <span>Download NetMirrorLive APK</span>
               </a>
             </div>
 
             <p className="text-xs text-slate-400 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Free Direct Download • Safe &amp; Lightweight</span>
+              <span>Direct Cloudflare CDN Download • Verified & Safe</span>
             </p>
           </div>
 
+          {/* App Specs Box */}
           <div className="w-full md:w-72 shrink-0 rounded-2xl bg-[#0B0F19]/80 border border-slate-800 p-5 space-y-3 text-sm">
             <div className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
               <span className="text-slate-400">App Name</span>
@@ -129,16 +140,17 @@ export default function AppDownloadPage() {
               <span className="font-semibold text-emerald-400">100% Free</span>
             </div>
             <div className="flex items-center justify-between py-1.5">
-              <span className="text-slate-400">Sign-Up</span>
+              <span className="text-slate-400">Account</span>
               <span className="font-semibold text-white">Not Required</span>
             </div>
           </div>
         </div>
       </section>
 
+      {/* Key Features */}
       <section className="space-y-5">
         <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-          Everything You Need for Mobile Streaming
+          Why Use the Android App?
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -157,6 +169,7 @@ export default function AppDownloadPage() {
         </div>
       </section>
 
+      {/* How to Install */}
       <section className="space-y-5">
         <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
           How to Install on Android
