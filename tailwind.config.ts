@@ -9,8 +9,10 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#0B0F19",
-        surface: "#131A2A",
+        obsidian: "#0B0F19",
+        surface: "#111827",
+        card: "#151D2E",
+        accent: "#DC2626",
       },
     },
   },

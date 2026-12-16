@@ -1,16 +1,41 @@
-# NetMirrorLive — Complete Next.js Streaming Website & Android APK
+# StreamFlix — React + Next.js SSR Netflix-Style Platform
 
-## Quick Setup (New GitHub Repo + Vercel)
-1. Upload all files from this ZIP to your new GitHub repository.
-2. Import the repository into **Vercel**.
-3. In Vercel **Project Settings -> Environment Variables**, add:
-   - `NEXT_PUBLIC_TMDB_API_KEY` = your TMDB API key
-4. Deploy on Vercel and connect `netmirrorlive.com`.
-5. To build the Android APK, go to GitHub **Actions -> Build Android APK -> Run workflow**.
+A complete **React + Next.js (App Router SSR)** Netflix-style streaming catalog powered by **TMDB API** for thumbnails/metadata and **vidy.st** iframe embeds for movies & TV series playback, with a built-in `/admin` catalog manager.
 
-## Included Features
-- **Sleek Dark UI**: Netflix-inspired hero slider, floating pill navbar, mobile bottom dock, and dark glass cards.
-- **App Promotion**: Header `Get the app` pill button (desktop left of nav pill, mobile right of logo), sleek homepage `AppDownloadBanner` above Continue Watching, and dedicated `/app` page linked to Cloudflare R2.
-- **Smart APK Detection**: Download buttons and banners render instantly on web (`0ms` delay) and automatically hide inside the Android APK.
-- **Continue Watching + Watch Player**: Multi-server embed player, Season/Episode selector, `postMessage` auto-sync, and dedicated "Next Episode" button so watch history stays accurate.
-- **GitHub Actions APK Pipeline**: Popunder/redirect blocker, auto-landscape immersive fullscreen, notch cutout fix, hidden background Adsterra ads (Native + Social Bar + 6 Banners), Maven 429 mirror fix, and `public/icon.png` launcher icon.
+## Features
+
+- **Full SSR (Server-Side Rendering):** Home, Movies, TV Series, Search, and Watch pages render on the server with dynamic SEO metadata.
+- **Exact Iframe Player Integration (`src/lib/embed.ts`):**
+  - **Movies:** `https://www.vidy.st/movie/{tmdb_id}?color=DC2626`
+  - **TV Series:** `https://www.vidy.st/tv/{tmdb_id}/{season}/{episode}?color=DC2626&nextEpisode=true&episodeSelector=true`
+- **Dedicated Browsing Pages:** `/movies` and `/tv` with language filters (All, Hindi, English/Hollywood, Korean, Tamil, Telugu) and pagination.
+- **Season & Episode Selector:** Live episode switching on TV series watch pages with TMDB episode stills & descriptions.
+- **Manageable Admin Panel (`/admin`):** Update site name, Hero banner TMDB ID, Featured/Pinned items, Homepage Category Rows, and Blocked TMDB IDs without editing code.
+
+## Quick Start
+
+```bash
+npm install
+cp .env.example .env.local
+# Add your TMDB_API_KEY and ADMIN_PASSWORD inside .env.local
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## Push to GitHub
+
+```bash
+git init
+git add .
+git commit -m "Initial commit: StreamFlix Next.js SSR platform"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
+git push -u origin main
+```
+
+## Deploy to Vercel
+
+1. Import your GitHub repository in Vercel.
+2. Add Environment Variables: `TMDB_API_KEY`, `ADMIN_PASSWORD`, `NEXT_PUBLIC_EMBED_BASE_URL`.
+3. Deploy. (Note: For persistent `/admin` edits on serverless platforms like Vercel where disk is read-only, point `src/lib/config.ts` to a Supabase table.)
