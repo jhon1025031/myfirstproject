@@ -37,7 +37,7 @@ export default function HeroBanner({
   const rankLabel = item.media_type === "tv" ? "in TV shows" : "in movies";
 
   return (
-    <section className="relative w-full min-h-[62vh] sm:min-h-[70vh] flex items-end overflow-hidden border-b border-slate-800/70">
+    <section className="relative w-full min-h-[85vh] sm:min-h-[92vh] flex items-end overflow-hidden border-b border-slate-800/70">
       {items.map((slide, i) => (
         <img
           key={slide.id}
@@ -54,7 +54,7 @@ export default function HeroBanner({
 
       <div
         key={item.id}
-        className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-12 pt-24"
+        className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-16 sm:pb-20 pt-32"
       >
         <div className="max-w-2xl space-y-4">
           <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
@@ -86,7 +86,7 @@ export default function HeroBanner({
             <img
               src={getImageUrl(item.logo_path, "w500")}
               alt={item.title}
-              className="max-h-24 sm:max-h-32 w-auto max-w-full object-contain object-left"
+              className="max-h-16 sm:max-h-20 w-auto max-w-full object-contain object-left"
             />
           ) : (
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
@@ -124,7 +124,7 @@ export default function HeroBanner({
       </div>
 
       {total > 1 && (
-        <div className="absolute z-20 bottom-6 right-4 sm:right-8 flex items-center gap-2">
+        <div className="absolute z-20 bottom-8 right-4 sm:right-8 flex items-center gap-2">
           {items.map((slide, i) => (
             <button
               key={slide.id}
