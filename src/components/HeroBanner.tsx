@@ -1,35 +1,61 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Play, Info, Star } from "lucide-react";
+import { Play, Pause, Info, Star } from "lucide-react";
 import { MediaDetail } from "@/types/media";
 import { getImageUrl } from "@/lib/tmdb";
 
 export default function HeroBanner({
-  item,
+  items,
   defaultSeason = 1,
   defaultEpisode = 1,
 }: {
-  item: MediaDetail;
+  items: MediaDetail[];
   defaultSeason?: number;
   defaultEpisode?: number;
 }) {
-  const backdrop = getImageUrl(item.backdrop_path || item.poster_path, "original");
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const total = items.length;
+
+  useEffect(() => {
+    if (paused || total <= 1) return;
+    const timer = setInterval(() => {
+      setIndex((i) => (i + 1) % total);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [paused, total]);
+
+  if (total === 0) return null;
+  const item = items[index];
   const year = item.release_date ? item.release_date.slice(0, 4) : "";
   const watchHref =
     item.media_type === "tv"
       ? `/watch/tv/${item.id}?s=${defaultSeason}&e=${defaultEpisode}`
       : `/watch/movie/${item.id}`;
+  const rankLabel = item.media_type === "tv" ? "in TV shows" : "in movies";
 
   return (
     <section className="relative w-full min-h-[62vh] sm:min-h-[70vh] flex items-end overflow-hidden border-b border-slate-800/70">
-      <img
-        src={backdrop}
-        alt={item.title}
-        className="absolute inset-0 w-full h-full object-cover object-center scale-105"
-      />
+      {items.map((slide, i) => (
+        <img
+          key={slide.id}
+          src={getImageUrl(slide.backdrop_path || slide.poster_path, "original")}
+          alt=""
+          aria-hidden={true}
+          className={`absolute inset-0 w-full h-full object-cover object-center scale-105 transition-opacity duration-700 ${
+            i === index ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      ))}
       <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F19] via-[#0B0F19]/65 to-transparent" />
       <div className="absolute inset-0 bg-gradient-to-r from-[#0B0F19] via-[#0B0F19]/60 to-transparent" />
 
-      <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-12 pt-24">
+      <div
+        key={item.id}
+        className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-12 pt-24"
+      >
         <div className="max-w-2xl space-y-4">
           <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
             <span className="px-2.5 py-1 rounded bg-red-600 text-white uppercase tracking-wider">
@@ -46,11 +72,27 @@ export default function HeroBanner({
                 {item.vote_average.toFixed(1)}
               </span>
             )}
+            <span className="inline-flex items-center gap-1.5">
+              <span className="px-1.5 py-1 rounded bg-red-600 text-white text-[10px] leading-none font-black">
+                TOP 10
+              </span>
+              <span className="text-white font-bold">
+                #{index + 1} {rankLabel}
+              </span>
+            </span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
-            {item.title}
-          </h1>
+          {item.logo_path ? (
+            <img
+              src={getImageUrl(item.logo_path, "w500")}
+              alt={item.title}
+              className="max-h-24 sm:max-h-32 w-auto max-w-full object-contain object-left"
+            />
+          ) : (
+            <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
+              {item.title}
+            </h1>
+          )}
 
           {item.genres?.length > 0 && (
             <p className="text-xs sm:text-sm text-slate-300 font-medium">
@@ -80,6 +122,32 @@ export default function HeroBanner({
           </div>
         </div>
       </div>
+
+      {total > 1 && (
+        <div className="absolute z-20 bottom-6 right-4 sm:right-8 flex items-center gap-2">
+          {items.map((slide, i) => (
+            <button
+              key={slide.id}
+              onClick={() => setIndex(i)}
+              aria-label={`Go to slide ${i + 1}`}
+              className={`h-1.5 rounded-full transition-all ${
+                i === index ? "w-7 bg-white" : "w-2.5 bg-white/40 hover:bg-white/70"
+              }`}
+            />
+          ))}
+          <button
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Play slideshow" : "Pause slideshow"}
+            className="ml-2 w-8 h-8 rounded-full bg-slate-900/80 border border-slate-700 text-white flex items-center justify-center hover:bg-slate-800"
+          >
+            {paused ? (
+              <Play className="w-4 h-4 fill-white" />
+            ) : (
+              <Pause className="w-4 h-4 fill-white" />
+            )}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
