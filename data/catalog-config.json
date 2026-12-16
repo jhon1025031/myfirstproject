@@ -1,0 +1,96 @@
+{
+  "siteName": "StreamFlix",
+  "hero": {
+    "mediaType": "tv",
+    "tmdbId": 1396,
+    "defaultSeason": 1,
+    "defaultEpisode": 1
+  },
+  "pinnedItems": [
+    {
+      "mediaType": "movie",
+      "tmdbId": 315162,
+      "label": "Featured Movie"
+    },
+    {
+      "mediaType": "tv",
+      "tmdbId": 1396,
+      "label": "Top Series"
+    }
+  ],
+  "blockedIds": [],
+  "rows": [
+    {
+      "id": "trending-all",
+      "title": "Trending Now",
+      "type": "trending",
+      "mediaType": "all",
+      "enabled": true
+    },
+    {
+      "id": "popular-movies",
+      "title": "Popular Movies",
+      "type": "discover",
+      "mediaType": "movie",
+      "params": {
+        "sort_by": "popularity.desc"
+      },
+      "enabled": true
+    },
+    {
+      "id": "popular-tv",
+      "title": "Hit TV Series",
+      "type": "discover",
+      "mediaType": "tv",
+      "params": {
+        "sort_by": "popularity.desc"
+      },
+      "enabled": true
+    },
+    {
+      "id": "hindi-movies",
+      "title": "Bollywood & Hindi Hits",
+      "type": "discover",
+      "mediaType": "movie",
+      "params": {
+        "with_original_language": "hi",
+        "sort_by": "popularity.desc"
+      },
+      "enabled": true
+    },
+    {
+      "id": "kdrama",
+      "title": "Korean Dramas (K-Drama)",
+      "type": "discover",
+      "mediaType": "tv",
+      "params": {
+        "with_original_language": "ko",
+        "sort_by": "popularity.desc"
+      },
+      "enabled": true
+    },
+    {
+      "id": "south-indian",
+      "title": "Tamil & Telugu Cinema",
+      "type": "discover",
+      "mediaType": "movie",
+      "params": {
+        "with_original_language": "ta|te",
+        "sort_by": "popularity.desc"
+      },
+      "enabled": true
+    },
+    {
+      "id": "action-thrillers",
+      "title": "Hollywood Action & Thrillers",
+      "type": "discover",
+      "mediaType": "movie",
+      "params": {
+        "with_original_language": "en",
+        "with_genres": "28,53",
+        "sort_by": "popularity.desc"
+      },
+      "enabled": true
+    }
+  ]
+}
