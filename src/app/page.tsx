@@ -154,7 +154,7 @@ export default async function HomePage() {
     <main>
       {heroItems.length > 0 && (
         <HeroBanner
-          items={heroItems}
+          item={heroItems[0]}
           defaultSeason={config.hero.defaultSeason || 1}
           defaultEpisode={config.hero.defaultEpisode || 1}
         />
