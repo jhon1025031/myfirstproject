@@ -23,7 +23,7 @@ export default function GetAppButton() {
   return (
     <Link
       href="/app"
-      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/50 hover:bg-red-950/50 border border-red-500/50 hover:border-red-500 text-white text-xs sm:text-sm font-semibold tracking-tight backdrop-blur-md transition shrink-0"
+      className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-black/40 hover:bg-red-950/40 border border-red-500/50 hover:border-red-500 text-white text-xs sm:text-sm font-semibold tracking-tight backdrop-blur-md transition shrink-0"
     >
       <Download className="w-4 h-4 text-red-500 shrink-0" />
       <span>Get the app</span>

@@ -1,91 +1,70 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Server, Tv } from "lucide-react";
-import { Episode, getTitle, MediaItem, MediaType } from "@/lib/tmdb";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Tv, Film, PlayCircle, Loader2 } from "lucide-react";
+import { EpisodeItem, MediaType, SeasonSummary } from "@/types/media";
+import { buildPlayerEmbedUrl } from "@/lib/embed";
+import { getImageUrl } from "@/lib/tmdb";
 import { saveToWatchHistory } from "@/lib/watchHistory";
 
 interface WatchPlayerProps {
-  media: MediaItem;
-  type: MediaType;
-  initialEpisodes: Episode[];
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  posterPath?: string | null;
+  backdropPath?: string | null;
+  initialSeason: number;
+  initialEpisode: number;
+  seasons?: SeasonSummary[];
+  initialEpisodes?: EpisodeItem[];
 }
 
-const SERVERS = [
-  {
-    id: "vidlink",
-    name: "Server 1 (Fast HD)",
-    getUrl: (type: MediaType, id: number, s: number, e: number) =>
-      type === "movie"
-        ? `https://vidlink.pro/movie/${id}?primaryColor=e50914&autoplay=true`
-        : `https://vidlink.pro/tv/${id}/${s}/${e}?primaryColor=e50914&autoplay=true&nextbutton=false`,
-  },
-  {
-    id: "vidsrc",
-    name: "Server 2 (Backup)",
-    getUrl: (type: MediaType, id: number, s: number, e: number) =>
-      type === "movie"
-        ? `https://vidsrc.cc/v2/embed/movie/${id}`
-        : `https://vidsrc.cc/v2/embed/tv/${id}/${s}/${e}`,
-  },
-  {
-    id: "embedsu",
-    name: "Server 3 (Multi-Audio)",
-    getUrl: (type: MediaType, id: number, s: number, e: number) =>
-      type === "movie"
-        ? `https://embed.su/embed/movie/${id}`
-        : `https://embed.su/embed/tv/${id}/${s}/${e}`,
-  },
-];
-
 export default function WatchPlayer({
-  media,
-  type,
-  initialEpisodes,
+  mediaType,
+  tmdbId,
+  title,
+  posterPath = null,
+  backdropPath = null,
+  initialSeason,
+  initialEpisode,
+  seasons = [],
+  initialEpisodes = [],
 }: WatchPlayerProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const [season, setSeason] = useState<number>(initialSeason);
+  const [episode, setEpisode] = useState<number>(initialEpisode);
+  const [episodes, setEpisodes] = useState<EpisodeItem[]>(initialEpisodes);
+  const [loadingEpisodes, setLoadingEpisodes] = useState(false);
+  const [isPlayerLoading, setIsPlayerLoading] = useState(true);
 
-  const initialS = Number(searchParams.get("s")) || 1;
-  const initialE = Number(searchParams.get("e")) || 1;
+  const iframeSrc = buildPlayerEmbedUrl(mediaType, tmdbId, season, episode);
 
-  const [serverId, setServerId] = useState(SERVERS[0].id);
-  const [season, setSeason] = useState(initialS);
-  const [episode, setEpisode] = useState(initialE);
-  const [episodes, setEpisodes] = useState<Episode[]>(initialEpisodes);
-  const [loadingEps, setLoadingEps] = useState(false);
+  useEffect(() => {
+    setIsPlayerLoading(true);
+    const fallbackTimer = setTimeout(() => {
+      setIsPlayerLoading(false);
+    }, 8000);
+    return () => clearTimeout(fallbackTimer);
+  }, [iframeSrc]);
 
-  const validSeasons = useMemo(
-    () => (media.seasons || []).filter((s) => s.season_number > 0),
-    [media.seasons]
-  );
-
-  // Sync URL & Continue Watching history whenever season/episode changes
   useEffect(() => {
     saveToWatchHistory({
-      id: media.id,
-      type,
-      title: getTitle(media),
-      poster_path: media.poster_path,
-      backdrop_path: media.backdrop_path,
-      season: type === "tv" ? season : undefined,
-      episode: type === "tv" ? episode : undefined,
+      id: tmdbId,
+      media_type: mediaType,
+      title,
+      poster_path: posterPath,
+      backdrop_path: backdropPath,
+      season: mediaType === "tv" ? season : undefined,
+      episode: mediaType === "tv" ? episode : undefined,
     });
+  }, [tmdbId, mediaType, title, posterPath, backdropPath, season, episode]);
 
-    if (type === "tv") {
-      router.replace(`/watch/tv/${media.id}?s=${season}&e=${episode}`, {
-        scroll: false,
-      });
-    }
-  }, [media, type, season, episode, router]);
-
-  // Listen to player postMessage events so internal Next Episode clicks sync watch history
   useEffect(() => {
-    if (type !== "tv") return;
-
     function handlePlayerMessage(event: MessageEvent) {
       if (!event.data) return;
+
+      // Console mein check karne ke liye ke player kya data bhej raha hai
       let data = event.data;
       if (typeof data === "string") {
         try {
@@ -94,144 +73,169 @@ export default function WatchPlayer({
           return;
         }
       }
+
+      // Common keys jo embed players bhejte hain (season / episode)
       const newSeason = Number(data?.season || data?.data?.season);
       const newEpisode = Number(data?.episode || data?.data?.episode);
+
       if (newSeason > 0 && newEpisode > 0) {
+        // Yahan apna state aur watch history update karo
         setSeason(newSeason);
         setEpisode(newEpisode);
+        // saveToContinueWatching(showId, newSeason, newEpisode);
       }
     }
 
     window.addEventListener("message", handlePlayerMessage);
     return () => window.removeEventListener("message", handlePlayerMessage);
-  }, [type]);
+  }, []);
 
-  // Load episodes when user switches season
   async function handleSeasonChange(nextSeason: number) {
     setSeason(nextSeason);
     setEpisode(1);
-    const apiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY;
-    if (!apiKey) return;
+    router.replace(`/watch/tv/${tmdbId}?s=${nextSeason}&e=1`, { scroll: false });
 
-    setLoadingEps(true);
+    setLoadingEpisodes(true);
     try {
-      const res = await fetch(
-        `https://api.themoviedb.org/3/tv/${media.id}/season/${nextSeason}?api_key=${apiKey}`
-      );
+      const res = await fetch(`/api/seasons?tvId=${tmdbId}&season=${nextSeason}`);
       if (res.ok) {
         const data = await res.json();
         setEpisodes(data.episodes || []);
       }
     } finally {
-      setLoadingEps(false);
+      setLoadingEpisodes(false);
     }
   }
 
-  function handleNextEpisode() {
-    if (episode < episodes.length) {
-      setEpisode((e) => e + 1);
-    } else if (season < validSeasons.length) {
-      handleSeasonChange(season + 1);
-    }
+  function handleEpisodeSelect(epNum: number) {
+    setEpisode(epNum);
+    router.replace(`/watch/tv/${tmdbId}?s=${season}&e=${epNum}`, { scroll: false });
   }
-
-  const activeServer =
-    SERVERS.find((s) => s.id === serverId) || SERVERS[0];
-  const embedUrl = activeServer.getUrl(type, media.id, season, episode);
 
   return (
-    <div className="space-y-5">
-      {/* 16:9 Responsive Player Container */}
-      <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl">
-        <iframe
-          key={`${serverId}-${season}-${episode}`}
-          src={embedUrl}
-          title={getTitle(media)}
-          allowFullScreen
-          allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
-          className="w-full h-full border-0"
-        />
-      </div>
+    <div className="space-y-6">
+      <div className="rounded-2xl overflow-hidden bg-black border border-slate-800 shadow-2xl">
+        <div className="relative w-full aspect-video bg-[#070A12]">
+          {/* Loading Overlay before iframe finishes loading */}
+          {isPlayerLoading && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-[#0B0F19] to-black pointer-events-none">
+              <div className="relative flex items-center justify-center">
+                <span className="absolute w-14 h-14 rounded-full bg-red-600/20 animate-ping" />
+                <Loader2 className="w-10 h-10 text-red-600 animate-spin" />
+              </div>
+              <div className="text-center space-y-1 px-4">
+                <p className="text-sm sm:text-base font-semibold text-white tracking-wide">
+                  Loading player...
+                </p>
+                <p className="text-xs text-slate-400">
+                  {mediaType === "tv"
+                    ? `${title} • S${season} E${episode}`
+                    : title}
+                </p>
+              </div>
+            </div>
+          )}
 
-      {/* Controls Bar: Server Switcher + Next Episode */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-[#131A2A] border border-white/10 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 mr-1">
-            <Server className="w-3.5 h-3.5 text-red-500" />
-            Servers:
-          </span>
-          {SERVERS.map((srv) => (
-            <button
-              key={srv.id}
-              type="button"
-              onClick={() => setServerId(srv.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                serverId === srv.id
-                  ? "bg-red-600 text-white"
-                  : "bg-white/5 hover:bg-white/10 text-zinc-300"
-              }`}
-            >
-              {srv.name}
-            </button>
-          ))}
+          <iframe
+            key={iframeSrc}
+            src={iframeSrc}
+            title={title}
+            width="100%"
+            height="100%"
+            frameBorder="0"
+            allowFullScreen
+            allow="encrypted-media; autoplay *; fullscreen *"
+            onLoad={() => setIsPlayerLoading(false)}
+            className={`w-full h-full transition-opacity duration-500 ${
+              isPlayerLoading ? "opacity-0" : "opacity-100"
+            }`}
+          />
         </div>
 
-        {type === "tv" && (
-          <button
-            type="button"
-            onClick={handleNextEpisode}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 text-black text-xs font-bold transition shrink-0"
-          >
-            <span>Next Episode</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        )}
+        <div className="px-4 sm:px-6 py-3 bg-[#111827] border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+          <div className="flex items-center gap-2 text-slate-300">
+            {mediaType === "tv" ? (
+              <>
+                <Tv className="w-4 h-4 text-red-500" />
+                <span>
+                  Playing <strong>{title}</strong> — Season {season}, Episode {episode}
+                </span>
+              </>
+            ) : (
+              <>
+                <Film className="w-4 h-4 text-red-500" />
+                <span>
+                  Playing <strong>{title}</strong>
+                </span>
+              </>
+            )}
+          </div>
+          <span className="text-xs text-slate-500 font-mono">TMDB #{tmdbId}</span>
+        </div>
       </div>
 
-      {/* Season & Episode Selector for TV Shows */}
-      {type === "tv" && validSeasons.length > 0 && (
-        <div className="rounded-2xl bg-[#131A2A] border border-white/10 p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Tv className="w-4 h-4 text-red-500" />
-              <h2 className="text-base font-bold text-white">Episodes</h2>
-            </div>
+      {mediaType === "tv" && seasons.length > 0 && (
+        <div className="rounded-2xl bg-[#111827] border border-slate-800 p-4 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-lg font-bold text-white">Seasons & Episodes</h2>
 
-            <select
-              value={season}
-              onChange={(e) => handleSeasonChange(Number(e.target.value))}
-              className="rounded-lg bg-[#0B0F19] border border-white/15 px-3 py-2 text-xs sm:text-sm text-white font-semibold focus:outline-none focus:border-red-500"
-            >
-              {validSeasons.map((s) => (
-                <option key={s.id} value={s.season_number}>
-                  Season {s.season_number} ({s.episode_count} Episodes)
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <label htmlFor="season-select" className="text-xs text-slate-400 font-medium">
+                Select Season:
+              </label>
+              <select
+                id="season-select"
+                value={season}
+                onChange={(e) => handleSeasonChange(Number(e.target.value))}
+                className="px-3 py-1.5 rounded-lg bg-[#151D2E] border border-slate-700 text-sm text-white focus:outline-none focus:border-red-500"
+              >
+                {seasons.map((s) => (
+                  <option key={s.id} value={s.season_number}>
+                    {s.name} ({s.episode_count} eps)
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          {loadingEps ? (
-            <p className="text-xs text-zinc-400">Loading episodes...</p>
+          {loadingEpisodes ? (
+            <p className="text-sm text-slate-400">Loading episodes...</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {episodes.map((ep) => {
-                const active = ep.episode_number === episode;
+                const isActive = ep.episode_number === episode;
                 return (
                   <button
                     key={ep.id}
                     type="button"
-                    onClick={() => setEpisode(ep.episode_number)}
-                    className={`p-3 rounded-xl border text-left transition ${
-                      active
-                        ? "bg-red-600 border-red-500 text-white"
-                        : "bg-[#0B0F19]/80 border-white/10 hover:border-white/25 text-zinc-300"
+                    onClick={() => handleEpisodeSelect(ep.episode_number)}
+                    className={`text-left rounded-xl border p-3 transition flex gap-3 items-start ${
+                      isActive
+                        ? "bg-red-600/15 border-red-500 text-white"
+                        : "bg-[#151D2E] border-slate-800 hover:border-red-500/50 text-slate-200"
                     }`}
                   >
-                    <div className="text-xs font-bold">
-                      EP {ep.episode_number}
+                    <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-slate-900 shrink-0">
+                      <img
+                        src={getImageUrl(ep.still_path, "w342")}
+                        alt={ep.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-bold">
+                        E{ep.episode_number}
+                      </span>
                     </div>
-                    <div className="text-[11px] opacity-80 truncate mt-0.5">
-                      {ep.name || `Episode ${ep.episode_number}`}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        {isActive && <PlayCircle className="w-4 h-4 text-red-500 shrink-0" />}
+                        <p className="text-xs sm:text-sm font-semibold line-clamp-1">
+                          {ep.episode_number}. {ep.name}
+                        </p>
+                      </div>
+                      <p className="text-xs text-slate-400 line-clamp-2">
+                        {ep.overview || "Click to play this episode."}
+                      </p>
                     </div>
                   </button>
                 );

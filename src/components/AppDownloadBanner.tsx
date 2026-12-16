@@ -22,6 +22,7 @@ export default function AppDownloadBanner() {
 
   return (
     <section className="relative overflow-hidden rounded-2xl bg-white/[0.03] border border-white/[0.08] hover:border-white/15 backdrop-blur-md transition-colors px-5 py-4 sm:px-7 sm:py-5">
+      {/* Subtle ambient red glow */}
       <div className="pointer-events-none absolute -left-10 top-1/2 -translate-y-1/2 w-40 h-40 rounded-full bg-red-600/15 blur-3xl" />
 
       <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -35,7 +36,7 @@ export default function AppDownloadBanner() {
               NetMirrorLive for Android
             </h2>
             <p className="text-xs sm:text-sm text-zinc-400">
-              Faster HD streaming &amp; cinema fullscreen right on your phone.
+              Faster HD streaming & cinema fullscreen right on your phone.
             </p>
           </div>
         </div>
