@@ -1,3 +1,4 @@
+import AppDownloadBanner from "@/components/AppDownloadBanner";
 import ContinueWatchingRow from "@/components/ContinueWatchingRow";
 import HeroBanner from "@/components/HeroBanner";
 import MediaRow from "@/components/MediaRow";
@@ -160,6 +161,8 @@ export default async function HomePage() {
       )}
 
       <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-10 space-y-12">
+        <AppDownloadBanner />
+
         <ContinueWatchingRow />
 
         <OttShowcase
