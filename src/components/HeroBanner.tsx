@@ -37,7 +37,7 @@ export default function HeroBanner({
   const rankLabel = item.media_type === "tv" ? "in TV shows" : "in movies";
 
   return (
-    <section className="relative w-full min-h-[85vh] sm:min-h-[92vh] flex items-end overflow-hidden border-b border-slate-800/70">
+    <section className="relative w-full min-h-[85vh] sm:min-h-[92vh] flex items-end overflow-hidden">
       {items.map((slide, i) => (
         <img
           key={slide.id}
@@ -54,7 +54,7 @@ export default function HeroBanner({
 
       <div
         key={item.id}
-        className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-16 sm:pb-20 pt-32"
+        className="relative z-10 max-w-[1440px] mx-auto w-full px-4 sm:px-8 pb-12 sm:pb-16 pt-32"
       >
         <div className="max-w-xl space-y-3">
           {item.logo_path ? (
@@ -103,14 +103,14 @@ export default function HeroBanner({
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <Link
               href={watchHref}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-white hover:bg-white/90 text-black font-bold text-sm sm:text-base shadow-lg transition"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white hover:bg-white/90 text-black font-bold text-sm sm:text-base shadow-lg transition"
             >
               <Play className="w-5 h-5 fill-black" />
               Play
             </Link>
             <Link
               href={watchHref}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-white font-semibold text-sm sm:text-base transition"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-white font-semibold text-sm sm:text-base transition"
             >
               <Info className="w-5 h-5" />
               More info
