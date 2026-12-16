@@ -1,144 +1,299 @@
-export type MediaType = "movie" | "tv";
+import {
+  CatalogRowConfig,
+  EpisodeItem,
+  MediaDetail,
+  MediaItem,
+  MediaType,
+} from "@/types/media";
 
-export interface MediaItem {
-  id: number;
-  title?: string;
-  name?: string;
-  overview: string;
-  poster_path: string | null;
-  backdrop_path: string | null;
-  vote_average: number;
-  release_date?: string;
-  first_air_date?: string;
-  media_type?: MediaType;
-  genre_ids?: number[];
-  genres?: { id: number; name: string }[];
-  number_of_seasons?: number;
-  seasons?: {
-    id: number;
-    name: string;
-    season_number: number;
-    episode_count: number;
-    poster_path: string | null;
-  }[];
-  runtime?: number;
-}
-
-export interface Episode {
-  id: number;
-  name: string;
-  overview: string;
-  episode_number: number;
-  season_number: number;
-  still_path: string | null;
-  air_date?: string;
-  runtime?: number;
-}
-
-const TMDB_BASE = "https://api.themoviedb.org/3";
-const API_KEY = process.env.NEXT_PUBLIC_TMDB_API_KEY || "";
+const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
 
 export function getImageUrl(
-  path: string | null | undefined,
+  filePath: string | null | undefined,
   size: "w342" | "w500" | "w780" | "original" = "w500"
 ): string {
-  if (!path) return "";
-  return `https://image.tmdb.org/t/p/${size}${path}`;
+  if (!filePath) {
+    return "https://placehold.co/500x750/151D2E/94A3B8?text=No+Image";
+  }
+  return `${TMDB_IMAGE_BASE}/${size}${filePath}`;
 }
 
-export function getTitle(item: MediaItem): string {
-  return item.title || item.name || "Untitled";
+function getApiKey(): string {
+  const key = process.env.TMDB_API_KEY;
+  if (!key) {
+    throw new Error("TMDB_API_KEY is missing in environment variables (.env.local)");
+  }
+  return key;
 }
 
-export function getYear(item: MediaItem): string {
-  const date = item.release_date || item.first_air_date || "";
-  return date ? date.slice(0, 4) : "";
-}
-
-async function fetchTMDB<T>(endpoint: string, params: Record<string, string> = {}): Promise<T | null> {
-  if (!API_KEY) return null;
-  const url = new URL(`${TMDB_BASE}${endpoint}`);
-  url.searchParams.set("api_key", API_KEY);
-  url.searchParams.set("language", "en-US");
+async function tmdbFetch<T>(
+  endpoint: string,
+  params: Record<string, string> = {},
+  revalidateSeconds = 3600
+): Promise<T> {
+  const url = new URL(`${TMDB_BASE_URL}${endpoint}`);
+  url.searchParams.set("api_key", getApiKey());
   for (const [k, v] of Object.entries(params)) {
-    url.searchParams.set(k, v);
+    if (v !== undefined && v !== "") {
+      url.searchParams.set(k, v);
+    }
   }
 
-  try {
-    const res = await fetch(url.toString(), { next: { revalidate: 3600 } });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
+  const res = await fetch(url.toString(), {
+    next: { revalidate: revalidateSeconds },
+  });
+
+  if (!res.ok) {
+    throw new Error(`TMDB API Error (${res.status}): ${res.statusText}`);
   }
+  return res.json() as Promise<T>;
 }
 
-export async function getTrending(type: "all" | "movie" | "tv" = "all", page = 1): Promise<MediaItem[]> {
-  const data = await fetchTMDB<{ results: MediaItem[] }>(`/trending/${type}/week`, {
-    page: String(page),
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeMediaItem(raw: any, forcedType?: MediaType): MediaItem | null {
+  const type: MediaType | undefined =
+    forcedType || (raw.media_type === "movie" || raw.media_type === "tv" ? raw.media_type : undefined);
+  if (!type || !raw?.id) return null;
+
+  return {
+    id: Number(raw.id),
+    media_type: type,
+    title: raw.title || raw.name || "Untitled",
+    overview: raw.overview || "",
+    poster_path: raw.poster_path ?? null,
+    backdrop_path: raw.backdrop_path ?? null,
+    release_date: raw.release_date || raw.first_air_date || "",
+    vote_average: typeof raw.vote_average === "number" ? raw.vote_average : 0,
+    original_language: raw.original_language,
+    genre_ids: Array.isArray(raw.genre_ids) ? raw.genre_ids : [],
+  };
+}
+
+export async function fetchRowItems(
+  row: CatalogRowConfig,
+  blockedIds: number[] = []
+): Promise<MediaItem[]> {
+  const blocked = new Set(blockedIds);
+
+  if (row.type === "trending") {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const data = await tmdbFetch<{ results: any[] }>(`/trending/${row.mediaType}/week`);
+    return (data.results || [])
+      .map((item) => normalizeMediaItem(item, row.mediaType === "all" ? undefined : row.mediaType))
+      .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id));
+  }
+
+  const targetType: MediaType = row.mediaType === "tv" ? "tv" : "movie";
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data = await tmdbFetch<{ results: any[] }>(
+    `/discover/${targetType}`,
+    row.params || {}
+  );
+  return (data.results || [])
+    .map((item) => normalizeMediaItem(item, targetType))
+    .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id));
+}
+
+export async function discoverCatalog(
+  mediaType: MediaType,
+  options: { lang?: string; page?: number; blockedIds?: number[] } = {}
+): Promise<{ results: MediaItem[]; totalPages: number }> {
+  const blocked = new Set(options.blockedIds || []);
+  const params: Record<string, string> = {
+    sort_by: "popularity.desc",
+    page: String(options.page || 1),
+  };
+  if (options.lang && options.lang !== "all") {
+    params.with_original_language = options.lang;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data = await tmdbFetch<{ results: any[]; total_pages: number }>(
+    `/discover/${mediaType}`,
+    params,
+    1800
+  );
+
+  const results = (data.results || [])
+    .map((item) => normalizeMediaItem(item, mediaType))
+    .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id));
+
+  return {
+    results,
+    totalPages: Math.min(data.total_pages || 1, 500),
+  };
+}
+
+export async function fetchMediaDetail(
+  mediaType: MediaType,
+  tmdbId: number | string
+): Promise<MediaDetail> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const raw = await tmdbFetch<any>(`/${mediaType}/${tmdbId}`, {
+    append_to_response: "recommendations,images",
+    include_image_language: "en,null",
   });
-  return (data?.results || []).map((item) => ({
-    ...item,
-    media_type: item.media_type || (type === "all" ? (item.title ? "movie" : "tv") : type),
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recs: MediaItem[] = (raw.recommendations?.results || [])
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .map((r: any) => normalizeMediaItem(r, mediaType))
+    .filter((x: MediaItem | null): x is MediaItem => Boolean(x))
+    .slice(0, 12);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const logos: any[] = raw.images?.logos || [];
+  const preferredLogo =
+    logos.find((l) => l.iso_639_1 === "en")?.file_path ||
+    logos[0]?.file_path ||
+    null;
+
+  return {
+    id: Number(raw.id),
+    media_type: mediaType,
+    title: raw.title || raw.name || "Untitled",
+    overview: raw.overview || "No description available.",
+    poster_path: raw.poster_path ?? null,
+    backdrop_path: raw.backdrop_path ?? null,
+    logo_path: preferredLogo,
+    release_date: raw.release_date || raw.first_air_date || "",
+    vote_average: typeof raw.vote_average === "number" ? raw.vote_average : 0,
+    original_language: raw.original_language,
+    tagline: raw.tagline || "",
+    status: raw.status || "",
+    runtime: raw.runtime,
+    number_of_seasons: raw.number_of_seasons,
+    number_of_episodes: raw.number_of_episodes,
+    genres: Array.isArray(raw.genres) ? raw.genres : [],
+    seasons: Array.isArray(raw.seasons)
+      ? raw.seasons.filter((s: { season_number: number }) => s.season_number > 0)
+      : undefined,
+    recommendations: recs,
+  };
+}
+
+export async function fetchSeasonEpisodes(
+  tvId: number | string,
+  seasonNumber: number
+): Promise<EpisodeItem[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data = await tmdbFetch<{ episodes: any[] }>(`/tv/${tvId}/season/${seasonNumber}`);
+  return (data.episodes || []).map((ep) => ({
+    id: ep.id,
+    name: ep.name || `Episode ${ep.episode_number}`,
+    overview: ep.overview || "",
+    episode_number: ep.episode_number,
+    season_number: ep.season_number,
+    still_path: ep.still_path ?? null,
+    air_date: ep.air_date ?? null,
+    runtime: ep.runtime ?? null,
   }));
 }
 
-export async function getPopular(type: MediaType, page = 1): Promise<MediaItem[]> {
-  const data = await fetchTMDB<{ results: MediaItem[] }>(`/${type}/popular`, {
-    page: String(page),
-  });
-  return (data?.results || []).map((item) => ({ ...item, media_type: type }));
-}
-
-export async function getTopRated(type: MediaType, page = 1): Promise<MediaItem[]> {
-  const data = await fetchTMDB<{ results: MediaItem[] }>(`/${type}/top_rated`, {
-    page: String(page),
-  });
-  return (data?.results || []).map((item) => ({ ...item, media_type: type }));
-}
-
-export async function getAnime(page = 1): Promise<MediaItem[]> {
-  const data = await fetchTMDB<{ results: MediaItem[] }>("/discover/tv", {
-    with_genres: "16",
-    with_original_language: "ja",
-    sort_by: "popularity.desc",
-    page: String(page),
-  });
-  return (data?.results || []).map((item) => ({ ...item, media_type: "tv" }));
-}
-
-export async function getKDramas(page = 1): Promise<MediaItem[]> {
-  const data = await fetchTMDB<{ results: MediaItem[] }>("/discover/tv", {
-    with_original_language: "ko",
-    sort_by: "popularity.desc",
-    page: String(page),
-  });
-  return (data?.results || []).map((item) => ({ ...item, media_type: "tv" }));
-}
-
-export async function searchMedia(query: string): Promise<MediaItem[]> {
-  if (!query.trim()) return [];
-  const data = await fetchTMDB<{ results: MediaItem[] }>("/search/multi", {
-    query: query.trim(),
-    include_adult: "false",
-  });
-  return (data?.results || []).filter(
-    (item) => item.media_type === "movie" || item.media_type === "tv"
+export async function searchMulti(
+  query: string,
+  page = 1,
+  blockedIds: number[] = []
+): Promise<{ results: MediaItem[]; totalPages: number }> {
+  const blocked = new Set(blockedIds);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data = await tmdbFetch<{ results: any[]; total_pages: number }>(
+    "/search/multi",
+    { query, page: String(page), include_adult: "false" },
+    300
   );
+
+  const results = (data.results || [])
+    .map((item) => normalizeMediaItem(item))
+    .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id));
+
+  return {
+    results,
+    totalPages: Math.min(data.total_pages || 1, 500),
+  };
 }
 
-export async function getMediaDetails(type: MediaType, id: string): Promise<MediaItem | null> {
-  const data = await fetchTMDB<MediaItem>(`/${type}/${id}`);
-  if (!data) return null;
-  return { ...data, media_type: type };
+export async function fetchOttTrending(
+  providerId: string,
+  region: string = "US",
+  filter: "all" | "movie" | "tv" = "all",
+  blockedIds: number[] = []
+): Promise<MediaItem[]> {
+  const blocked = new Set(blockedIds);
+  const minVotes = region === "IN" ? "5" : "50";
+
+  const baseParams: Record<string, string> = {
+    with_watch_providers: providerId,
+    watch_region: region,
+    sort_by: "popularity.desc",
+    "vote_count.gte": minVotes,
+    page: "1",
+  };
+
+  if (filter === "movie" || filter === "tv") {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const data = await tmdbFetch<{ results: any[] }>(`/discover/${filter}`, baseParams, 1800);
+    return (data.results || [])
+      .map((item) => normalizeMediaItem(item, filter))
+      .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id))
+      .slice(0, 18);
+  }
+
+  const [moviesData, tvData] = await Promise.all([
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tmdbFetch<{ results: any[] }>("/discover/movie", baseParams, 1800).catch(() => ({ results: [] })),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tmdbFetch<{ results: any[] }>("/discover/tv", baseParams, 1800).catch(() => ({ results: [] })),
+  ]);
+
+  const movies = (moviesData.results || [])
+    .map((item) => normalizeMediaItem(item, "movie"))
+    .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id));
+
+  const tvShows = (tvData.results || [])
+    .map((item) => normalizeMediaItem(item, "tv"))
+    .filter((item): item is MediaItem => Boolean(item) && !blocked.has(item!.id));
+
+  // Interleave top movies & top series so both shine at the front
+  const combined: MediaItem[] = [];
+  const maxLen = Math.max(movies.length, tvShows.length);
+  for (let i = 0; i < maxLen && combined.length < 18; i++) {
+    if (tvShows[i]) combined.push(tvShows[i]);
+    if (movies[i] && combined.length < 18) combined.push(movies[i]);
+  }
+  return combined;
 }
 
-export async function getSeasonEpisodes(tvId: string, seasonNumber: number): Promise<Episode[]> {
-  const data = await fetchTMDB<{ episodes: Episode[] }>(`/tv/${tvId}/season/${seasonNumber}`);
-  return data?.episodes || [];
-}
+export async function fetchOttLogos(
+  providerIds: string[]
+): Promise<Record<string, string>> {
+  const wanted = new Set(providerIds);
+  const logoMap: Record<string, string> = {};
 
-export async function getSimilarMedia(type: MediaType, id: string): Promise<MediaItem[]> {
-  const data = await fetchTMDB<{ results: MediaItem[] }>(`/${type}/${id}/recommendations`);
-  return (data?.results || []).slice(0, 12).map((item) => ({ ...item, media_type: type }));
+  try {
+    const [movieProviders, tvProviders] = await Promise.all([
+      tmdbFetch<{ results: { provider_id: number; logo_path?: string | null }[] }>(
+        "/watch/providers/movie",
+        {},
+        86400
+      ).catch(() => ({ results: [] })),
+      tmdbFetch<{ results: { provider_id: number; logo_path?: string | null }[] }>(
+        "/watch/providers/tv",
+        {},
+        86400
+      ).catch(() => ({ results: [] })),
+    ]);
+
+    for (const p of [...(movieProviders.results || []), ...(tvProviders.results || [])]) {
+      const id = String(p.provider_id);
+      if (wanted.has(id) && p.logo_path && !logoMap[id]) {
+        logoMap[id] = `https://image.tmdb.org/t/p/w92${p.logo_path}`;
+      }
+    }
+  } catch {
+    // Fallback badges will show automatically if TMDB is unreachable
+  }
+
+  return logoMap;
 }
