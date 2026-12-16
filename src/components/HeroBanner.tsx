@@ -56,22 +56,20 @@ export default function HeroBanner({
         key={item.id}
         className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-16 sm:pb-20 pt-32"
       >
-        <div className="max-w-2xl space-y-4">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
-            <span className="px-2.5 py-1 rounded bg-red-600 text-white uppercase tracking-wider">
-              {item.media_type === "tv" ? "Featured Series" : "Featured Movie"}
-            </span>
-            {year && (
-              <span className="px-2.5 py-1 rounded bg-slate-900/80 border border-slate-700 text-slate-300">
-                {year}
-              </span>
-            )}
-            {item.vote_average > 0 && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-900/80 border border-slate-700 text-amber-400">
-                <Star className="w-3.5 h-3.5 fill-amber-400" />
-                {item.vote_average.toFixed(1)}
-              </span>
-            )}
+        <div className="max-w-xl space-y-3">
+          {item.logo_path ? (
+            <img
+              src={getImageUrl(item.logo_path, "w500")}
+              alt={item.title}
+              className="max-h-16 sm:max-h-20 w-auto max-w-full object-contain object-left"
+            />
+          ) : (
+            <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-white leading-none">
+              {item.title}
+            </h1>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
             <span className="inline-flex items-center gap-1.5">
               <span className="px-1.5 py-1 rounded bg-red-600 text-white text-[10px] leading-none font-black">
                 TOP 10
@@ -82,23 +80,21 @@ export default function HeroBanner({
             </span>
           </div>
 
-          {item.logo_path ? (
-            <img
-              src={getImageUrl(item.logo_path, "w500")}
-              alt={item.title}
-              className="max-h-16 sm:max-h-20 w-auto max-w-full object-contain object-left"
-            />
-          ) : (
-            <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
-              {item.title}
-            </h1>
-          )}
-
-          {item.genres?.length > 0 && (
-            <p className="text-xs sm:text-sm text-slate-300 font-medium">
-              {item.genres.map((g) => g.name).join(" • ")}
-            </p>
-          )}
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-200 font-medium">
+            {item.vote_average > 0 && (
+              <span className="inline-flex items-center gap-1 text-red-500 font-bold">
+                <Star className="w-4 h-4 fill-red-500" />
+                {item.vote_average.toFixed(1)}
+              </span>
+            )}
+            {year && <span>{year}</span>}
+            <span>{item.media_type === "tv" ? "Series" : "Movie"}</span>
+            {item.genres?.length > 0 && (
+              <span className="text-slate-300">
+                {item.genres.map((g) => g.name).join(" · ")}
+              </span>
+            )}
+          </p>
 
           <p className="text-sm sm:text-base text-slate-300 line-clamp-3 leading-relaxed">
             {item.overview}
@@ -107,17 +103,17 @@ export default function HeroBanner({
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <Link
               href={watchHref}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-red-600/30 transition"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-white hover:bg-white/90 text-black font-bold text-sm sm:text-base shadow-lg transition"
             >
-              <Play className="w-5 h-5 fill-white" />
-              Watch Now
+              <Play className="w-5 h-5 fill-black" />
+              Play
             </Link>
             <Link
               href={watchHref}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm sm:text-base transition"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-white font-semibold text-sm sm:text-base transition"
             >
               <Info className="w-5 h-5" />
-              Details & Episodes
+              More info
             </Link>
           </div>
         </div>
