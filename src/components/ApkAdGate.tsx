@@ -1,27 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertCircle,
   CheckCircle2,
   Clock,
   ExternalLink,
   Lock,
   Play,
+  RefreshCw,
   ShieldCheck,
 } from "lucide-react";
 
 const DIRECT_LINK = "https://auctionr.org/4/087d2a640cbe34df290b6e077a4d50d7";
 const REQUIRED_SECONDS = 20;
-const UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000; // 24 Hours
+const UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000;
 
-// Temporary testing flags: set FORCE_RESET_ON_MOUNT = false after testing
+// Testing ke liye true rakho; live users ke liye false kar dena
 const FORCE_RESET_ON_MOUNT = true;
-const GATE_VERSION = "v4_test";
+const GATE_VERSION = "v5_ad_view";
 
-const UNLOCK_KEY = `netmirror_apk_unlocked_until_${GATE_VERSION}`;
-const AD_LAUNCH_KEY = `netmirror_apk_ad_launched_at_${GATE_VERSION}`;
-const AD_LEFT_KEY = `netmirror_apk_ad_left_at_${GATE_VERSION}`;
+const UNLOCK_KEY = `netmirror_apk_unlocked_${GATE_VERSION}`;
+const AD_SESSION_KEY = `netmirror_apk_ad_session_${GATE_VERSION}`;
 
 function isCapacitorApk(): boolean {
   if (typeof window === "undefined") return false;
@@ -30,90 +29,50 @@ function isCapacitorApk(): boolean {
   return Boolean(cap && (cap.isNativePlatform?.() || cap.platform === "android"));
 }
 
-function readStorage(key: string): string | null {
+function safeGet(key: string): string | null {
   try {
-    const val = window.localStorage.getItem(key);
-    if (val !== null) return val;
-  } catch {
-    // Fallback to cookie below
-  }
-  try {
-    const match = document.cookie.match(new RegExp(`(?:^|; )${key}=([^;]*)`));
-    return match ? decodeURIComponent(match[1]) : null;
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeStorage(key: string, value: string, maxAgeSeconds: number): void {
+function safeSet(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Fallback to cookie below
-  }
-  try {
-    document.cookie = `${key}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
-  } catch {
-    // Ignore cookie restrictions
+    // Ignore WebView storage restrictions
   }
 }
 
-function clearStorage(key: string): void {
+function safeRemove(key: string): void {
   try {
     window.localStorage.removeItem(key);
   } catch {
-    // Ignore
-  }
-  try {
-    document.cookie = `${key}=; path=/; max-age=0; SameSite=Lax`;
-  } catch {
-    // Ignore
-  }
-}
-
-export function resetApkGateStorage(): void {
-  if (typeof window === "undefined") return;
-  for (const key of [UNLOCK_KEY, AD_LAUNCH_KEY, AD_LEFT_KEY]) {
-    clearStorage(key);
+    // Ignore WebView storage restrictions
   }
 }
 
 export default function ApkAdGate() {
   const [isApk, setIsApk] = useState(false);
   const [unlocked, setUnlocked] = useState(true);
-  const [adLaunched, setAdLaunched] = useState(false);
-  const [leftApp, setLeftApp] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [adActive, setAdActive] = useState(false);
+  const [iframeFailed, setIframeFailed] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(REQUIRED_SECONDS);
+  const [canContinue, setCanContinue] = useState(false);
+  const startedAtRef = useRef<number>(0);
 
-  const evaluateState = useCallback(() => {
-    const savedUntil = Number(readStorage(UNLOCK_KEY) || "0");
-    if (savedUntil > Date.now()) {
-      setUnlocked(true);
-      return;
-    }
+  const tick = useCallback(() => {
+    const start = startedAtRef.current || Number(safeGet(AD_SESSION_KEY) || "0");
+    if (!start) return;
+    startedAtRef.current = start;
 
-    setUnlocked(false);
+    const elapsed = Math.floor((Date.now() - start) / 1000);
+    const left = Math.max(0, REQUIRED_SECONDS - elapsed);
+    setSecondsLeft(left);
 
-    const launchedAt = Number(readStorage(AD_LAUNCH_KEY) || "0");
-    const leftAt = Number(readStorage(AD_LEFT_KEY) || "0");
-
-    if (!launchedAt) {
-      setAdLaunched(false);
-      setLeftApp(false);
-      setElapsedSeconds(0);
-      return;
-    }
-
-    setAdLaunched(true);
-    if (leftAt > 0) {
-      setLeftApp(true);
-    }
-
-    const anchor = leftAt > 0 ? leftAt : launchedAt;
-    if (leftAt > 0 || document.visibilityState === "visible") {
-      const secs = Math.max(0, Math.floor((Date.now() - anchor) / 1000));
-      setElapsedSeconds(secs);
+    if (left === 0) {
+      setCanContinue(true);
     }
   }, []);
 
@@ -123,171 +82,198 @@ export default function ApkAdGate() {
     if (!native) return;
 
     if (FORCE_RESET_ON_MOUNT) {
-      resetApkGateStorage();
+      safeRemove(UNLOCK_KEY);
+      safeRemove(AD_SESSION_KEY);
+      setUnlocked(false);
+      return;
     }
 
-    evaluateState();
-  }, [evaluateState]);
+    const savedUntil = Number(safeGet(UNLOCK_KEY) || "0");
+    if (savedUntil > Date.now()) {
+      setUnlocked(true);
+      return;
+    }
+
+    setUnlocked(false);
+    const savedSession = Number(safeGet(AD_SESSION_KEY) || "0");
+    if (savedSession > 0) {
+      startedAtRef.current = savedSession;
+      setAdActive(true);
+      tick();
+    }
+  }, [tick]);
 
   useEffect(() => {
-    if (!isApk || unlocked || !adLaunched) return;
+    if (!isApk || unlocked || !adActive || canContinue) return;
 
-    const handleVisibilityOrBlur = () => {
-      const launchedAt = Number(readStorage(AD_LAUNCH_KEY) || "0");
-      if (!launchedAt) return;
-
-      if (document.visibilityState === "hidden") {
-        if (!readStorage(AD_LEFT_KEY)) {
-          writeStorage(AD_LEFT_KEY, String(Date.now()), 3600);
-        }
-        setLeftApp(true);
-      } else {
-        evaluateState();
-      }
-    };
-
-    const interval = window.setInterval(evaluateState, 500);
-    document.addEventListener("visibilitychange", handleVisibilityOrBlur);
-    window.addEventListener("blur", handleVisibilityOrBlur);
-    window.addEventListener("focus", evaluateState);
+    const id = window.setInterval(tick, 500);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
 
     return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityOrBlur);
-      window.removeEventListener("blur", handleVisibilityOrBlur);
-      window.removeEventListener("focus", evaluateState);
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
     };
-  }, [isApk, unlocked, adLaunched, evaluateState]);
+  }, [isApk, unlocked, adActive, canContinue, tick]);
 
   if (!isApk || unlocked) return null;
 
-  const canContinue = adLaunched && leftApp && elapsedSeconds >= REQUIRED_SECONDS;
-  const secondsLeft = Math.max(0, REQUIRED_SECONDS - elapsedSeconds);
-  const progressPct = Math.min(100, Math.round((elapsedSeconds / REQUIRED_SECONDS) * 100));
-
-  function handleOpenAd() {
-    setErrorMsg(null);
+  function startAdFlow(openExternal: boolean) {
     const now = Date.now();
-    writeStorage(AD_LAUNCH_KEY, String(now), 3600);
-    clearStorage(AD_LEFT_KEY);
-    setAdLaunched(true);
-    setLeftApp(false);
-    setElapsedSeconds(0);
+    startedAtRef.current = now;
+    safeSet(AD_SESSION_KEY, String(now));
+    setAdActive(true);
+    setIframeFailed(false);
+    setSecondsLeft(REQUIRED_SECONDS);
+    setCanContinue(false);
 
-    try {
-      const anchor = document.createElement("a");
-      anchor.href = DIRECT_LINK;
-      anchor.target = "_blank";
-      anchor.rel = "noopener noreferrer";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-
-      window.setTimeout(() => {
-        if (document.visibilityState === "visible") {
-          window.location.assign(DIRECT_LINK);
-        }
-      }, 600);
-    } catch {
-      window.location.assign(DIRECT_LINK);
+    if (openExternal) {
+      try {
+        window.open(DIRECT_LINK, "_blank", "noopener,noreferrer");
+      } catch {
+        // Fallback stays in-app iframe
+      }
     }
   }
 
   function handleUnlock() {
-    if (!canContinue) {
-      setErrorMsg(
-        `Pehle Open Ad par click karein, ad page khule, aur ${REQUIRED_SECONDS} seconds baad wapas aayein.`
-      );
-      return;
-    }
-    const nextUnlockUntil = Date.now() + UNLOCK_DURATION_MS;
-    writeStorage(UNLOCK_KEY, String(nextUnlockUntil), 24 * 60 * 60);
-    clearStorage(AD_LAUNCH_KEY);
-    clearStorage(AD_LEFT_KEY);
+    if (!canContinue) return;
+    safeSet(UNLOCK_KEY, String(Date.now() + UNLOCK_DURATION_MS));
+    safeRemove(AD_SESSION_KEY);
     setUnlocked(true);
   }
 
+  const progressPct = Math.min(
+    100,
+    Math.round(((REQUIRED_SECONDS - secondsLeft) / REQUIRED_SECONDS) * 100)
+  );
+
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#0B0F19] flex items-center justify-center p-5">
-      <div className="w-full max-w-sm rounded-2xl bg-[#131A2A] border border-slate-800 p-6 text-center space-y-5 shadow-2xl">
-        <div
-          className={`mx-auto w-14 h-14 rounded-2xl flex items-center justify-center border transition-colors ${
-            canContinue
-              ? "bg-emerald-500/15 border-emerald-500/30"
-              : "bg-red-600/15 border-red-500/30"
-          }`}
-        >
-          {canContinue ? (
-            <CheckCircle2 className="w-7 h-7 text-emerald-400" />
-          ) : (
-            <Lock className="w-7 h-7 text-red-500" />
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <h2 className="text-xl font-extrabold text-white">
-            {canContinue ? "App Unlocked!" : "Unlock App for 24 Hours"}
-          </h2>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            App use karne ke liye neeche button par click karein aur ad page ko{" "}
-            <strong className="text-white">{REQUIRED_SECONDS} seconds</strong> tak open rakhein.
-            Uske baad 24 ghante ad-free chalega.
-          </p>
-        </div>
-
-        {errorMsg && (
-          <div className="flex items-start gap-2 text-left p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-200">
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
+    <div className="fixed inset-0 z-[9999] bg-[#0B0F19] flex flex-col">
+      {/* Top Timer / Status Bar */}
+      <div className="bg-[#131A2A] border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              canContinue
+                ? "bg-emerald-500/15 border-emerald-500/30"
+                : "bg-red-600/15 border-red-500/30"
+            }`}
+          >
+            {canContinue ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            ) : (
+              <Lock className="w-5 h-5 text-red-500" />
+            )}
           </div>
-        )}
-
-        {adLaunched && !canContinue && (
-          <div className="space-y-2.5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-            <div className="flex items-center justify-between text-xs text-amber-200 font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                {leftApp ? "Ad timer running..." : "Ad page open karein..."}
-              </span>
-              <span className="font-bold text-amber-300">{secondsLeft}s left</span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-amber-400 transition-all duration-300 ease-linear"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold text-white truncate">
+              {canContinue ? "Ad Complete — App Unlocked" : "Sponsored Ad (24h Unlock)"}
+            </p>
+            <p className="text-[11px] text-slate-400 truncate">
+              {canContinue
+                ? "Neeche Continue to App dabayein"
+                : adActive
+                  ? `${secondsLeft}s baad Continue to App khulega`
+                  : "Pehle ad load/open karein"}
+            </p>
           </div>
-        )}
+        </div>
 
         {canContinue ? (
           <button
             type="button"
             onClick={handleUnlock}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-sm shadow-lg shadow-emerald-600/30 transition"
+            className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/30"
           >
-            <Play className="w-4 h-4 fill-current" />
+            <Play className="w-3.5 h-3.5 fill-current" />
             <span>Continue to App</span>
           </button>
         ) : (
           <button
             type="button"
-            onClick={handleOpenAd}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-red-600 hover:bg-red-500 active:scale-[0.98] text-white font-bold text-sm shadow-lg shadow-red-600/30 transition"
+            onClick={() => startAdFlow(true)}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs"
           >
-            <ExternalLink className="w-4 h-4" />
-            <span>
-              {adLaunched
-                ? `Open Ad Again (${secondsLeft}s)`
-                : `Open Ad (${REQUIRED_SECONDS} Seconds)`}
-            </span>
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{adActive ? `Re-open (${secondsLeft}s)` : "Open Ad"}</span>
           </button>
         )}
+      </div>
 
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Sirf 24 ghante mein 1 dafa • Uske baad 100% Ad-Free</span>
-        </div>
+      {/* Progress Line */}
+      <div className="w-full h-1.5 bg-slate-900">
+        <div
+          className={`h-full transition-all duration-300 ${
+            canContinue ? "bg-emerald-500" : "bg-amber-400"
+          }`}
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+
+      {/* Direct Link Ad Stage */}
+      <div className="relative flex-1 bg-slate-950">
+        {!adActive ? (
+          <div className="h-full flex items-center justify-center p-6 text-center">
+            <div className="max-w-sm rounded-2xl bg-[#131A2A] border border-slate-800 p-6 space-y-4">
+              <p className="text-base font-bold text-white">
+                24 Ghante Ad-Free Ke Liye Ad Dekhein
+              </p>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Neeche button dabate hi direct link ad yahan load hoga aur upar{" "}
+                <strong className="text-white">{REQUIRED_SECONDS}s</strong> timer chalega.
+              </p>
+              <button
+                type="button"
+                onClick={() => startAdFlow(false)}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm"
+              >
+                <Clock className="w-4 h-4" />
+                <span>Load Ad & Start {REQUIRED_SECONDS}s Timer</span>
+              </button>
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                <span>24 hours mein sirf 1 dafa</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <iframe
+              src={DIRECT_LINK}
+              title="Sponsored Ad"
+              className="w-full h-full border-0 bg-white"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              onError={() => setIframeFailed(true)}
+            />
+            {iframeFailed && (
+              <div className="absolute inset-0 bg-[#0B0F19]/95 flex flex-col items-center justify-center p-6 text-center gap-3">
+                <p className="text-sm text-slate-200">
+                  Ad network ne iframe embed block kar diya hai.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startAdFlow(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open in Browser</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIframeFailed(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
