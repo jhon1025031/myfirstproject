@@ -15,7 +15,7 @@ const DIRECT_LINK = "https://auctionr.org/4/087d2a640cbe34df290b6e077a4d50d7";
 const REQUIRED_SECONDS = 20;
 const UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000;
 
-// Testing ke liye true rakho; live users ke liye false kar dena
+// Set to false after testing so live users keep their 24h unlock
 const FORCE_RESET_ON_MOUNT = true;
 const GATE_VERSION = "v5_ad_view";
 
@@ -173,10 +173,10 @@ export default function ApkAdGate() {
             </p>
             <p className="text-[11px] text-slate-400 truncate">
               {canContinue
-                ? "Neeche Continue to App dabayein"
+                ? "Tap Continue to App below"
                 : adActive
-                  ? `${secondsLeft}s baad Continue to App khulega`
-                  : "Pehle ad load/open karein"}
+                  ? `Continue to App unlocks in ${secondsLeft}s`
+                  : "Load or open the ad first"}
             </p>
           </div>
         </div>
@@ -218,11 +218,11 @@ export default function ApkAdGate() {
           <div className="h-full flex items-center justify-center p-6 text-center">
             <div className="max-w-sm rounded-2xl bg-[#131A2A] border border-slate-800 p-6 space-y-4">
               <p className="text-base font-bold text-white">
-                24 Ghante Ad-Free Ke Liye Ad Dekhein
+                Watch an Ad for 24 Hours Ad-Free
               </p>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Neeche button dabate hi direct link ad yahan load hoga aur upar{" "}
-                <strong className="text-white">{REQUIRED_SECONDS}s</strong> timer chalega.
+                Tap the button below to load the direct ad and start the{" "}
+                <strong className="text-white">{REQUIRED_SECONDS}s</strong> timer above.
               </p>
               <button
                 type="button"
@@ -234,7 +234,7 @@ export default function ApkAdGate() {
               </button>
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>24 hours mein sirf 1 dafa</span>
+                <span>Once every 24 hours</span>
               </div>
             </div>
           </div>
@@ -250,7 +250,7 @@ export default function ApkAdGate() {
             {iframeFailed && (
               <div className="absolute inset-0 bg-[#0B0F19]/95 flex flex-col items-center justify-center p-6 text-center gap-3">
                 <p className="text-sm text-slate-200">
-                  Ad network ne iframe embed block kar diya hai.
+                  The ad network blocked iframe embedding.
                 </p>
                 <div className="flex gap-2">
                   <button
