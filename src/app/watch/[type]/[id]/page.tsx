@@ -6,7 +6,7 @@ import MediaRow from "@/components/MediaRow";
 import { fetchMediaDetail, fetchSeasonEpisodes, getImageUrl } from "@/lib/tmdb";
 import { MediaType } from "@/types/media";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600; // 1 ghanta Vercel cache (force-dynamic hata diya — wo revalidate ko override kar deta)
 
 interface WatchPageProps {
   params: Promise<{ type: string; id: string }>;
@@ -45,17 +45,19 @@ export default async function WatchPage({ params, searchParams }: WatchPageProps
   const season = Math.max(1, Number(s) || 1);
   const episode = Math.max(1, Number(e) || 1);
 
-  let detail;
-  try {
-    detail = await fetchMediaDetail(mediaType, tmdbId);
-  } catch {
+  // Detail + episodes ek saath (pehle waterfall tha: detail ke baad episodes)
+  // Note: recommendations alag call nahi — wo fetchMediaDetail ke andar hi
+  // append_to_response se aati hain, is liye teesri call ki zaroorat nahi.
+  const [detail, initialEpisodes] = await Promise.all([
+    fetchMediaDetail(mediaType, tmdbId).catch(() => null),
+    mediaType === "tv"
+      ? fetchSeasonEpisodes(tmdbId, season).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  if (!detail) {
     notFound();
   }
-
-  const initialEpisodes =
-    mediaType === "tv"
-      ? await fetchSeasonEpisodes(tmdbId, season).catch(() => [])
-      : [];
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
