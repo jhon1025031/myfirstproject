@@ -14,6 +14,7 @@ export default function MediaCard({ item }: { item: MediaItem }) {
   return (
     <Link
       href={href}
+      prefetch={false}
       className="group relative flex flex-col rounded-xl bg-[#151D2E] border border-slate-800/90 hover:border-indigo-500/80 overflow-hidden transition-all duration-300 hover:-translate-y-1 shadow-md"
     >
       <div className="relative aspect-[2/3] w-full bg-[#111827] overflow-hidden">
