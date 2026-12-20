@@ -15,6 +15,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -24,12 +25,26 @@ jobs:
 
       - name: Build Capacitor Android APK
         run: |
+          set -euo pipefail
+
           mkdir -p /tmp/apk-app/www
-          echo "<html><body style='background:#0B0F19;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif'>Loading NetMirrorLive...</body></html>" > /tmp/apk-app/www/index.html
+          cat << 'EOF' > /tmp/apk-app/www/index.html
+          <!doctype html>
+          <html>
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+              <title>NetMirrorLive</title>
+            </head>
+            <body style="margin:0;background:#0B0F19;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui,sans-serif">
+              Loading NetMirrorLive...
+            </body>
+          </html>
+          EOF
 
           cd /tmp/apk-app
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm init -y >/dev/null 2>&1
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
           cat << 'EOF' > capacitor.config.json
           {
@@ -38,19 +53,21 @@ jobs:
             "webDir": "www",
             "server": {
               "url": "https://netmirrorlive.com",
-              "cleartext": true,
-              "allowNavigation": ["netmirrorlive.com", "*.netmirrorlive.com"]
+              "cleartext": false,
+              "allowNavigation": [
+                "netmirrorlive.com",
+                "*.netmirrorlive.com"
+              ]
             },
             "android": {
               "backgroundColor": "#0B0F19",
-              "allowMixedContent": true
+              "allowMixedContent": false
             }
           }
           EOF
 
           npx cap add android
 
-          # Inject Native Popunder Blocker + Fullscreen Auto-Landscape + Notch Fix + Hidden Background Ads
           cat << 'EOF' > android/app/src/main/java/com/netmirrorlive/app/MainActivity.java
           package com.netmirrorlive.app;
 
@@ -74,6 +91,9 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import android.widget.FrameLayout;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.BridgeWebChromeClient;
           import com.getcapacitor.BridgeWebViewClient;
@@ -83,10 +103,10 @@ jobs:
               private FrameLayout customViewContainer;
               private WebChromeClient.CustomViewCallback customViewCallback;
 
-              // Hidden Background Adsterra All-in-One HTML (Native + Social Bar + 6 Banners)
-              private static final long AD_REFRESH_MS = 60000; // Refresh every 60 seconds
+              private static final long AD_REFRESH_MS = 120000L; // 2 min refresh to keep UI smooth
               private WebView hiddenAdWebView;
               private final Handler adHandler = new Handler(Looper.getMainLooper());
+              private boolean isActivityActive = false;
 
               private static final String ALL_ADS_HTML =
                   "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head><body>"
@@ -104,15 +124,14 @@ jobs:
               private final Runnable adRefreshRunnable = new Runnable() {
                   @Override
                   public void run() {
-                      if (hiddenAdWebView != null) {
-                          hiddenAdWebView.loadDataWithBaseURL(
-                              "https://netmirrorlive.com/",
-                              ALL_ADS_HTML,
-                              "text/html",
-                              "UTF-8",
-                              null
-                          );
-                      }
+                      if (!isActivityActive || hiddenAdWebView == null) return;
+                      hiddenAdWebView.loadDataWithBaseURL(
+                          "https://netmirrorlive.com/",
+                          ALL_ADS_HTML,
+                          "text/html",
+                          "UTF-8",
+                          null
+                      );
                       adHandler.postDelayed(this, AD_REFRESH_MS);
                   }
               };
@@ -126,7 +145,6 @@ jobs:
                   window.setNavigationBarColor(Color.parseColor("#0B0F19"));
                   window.getDecorView().setBackgroundColor(Color.parseColor("#0B0F19"));
 
-                  // Extend display into notch/cutout area (removes white side strip)
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                       WindowManager.LayoutParams lp = window.getAttributes();
                       lp.layoutInDisplayCutoutMode =
@@ -134,14 +152,13 @@ jobs:
                       window.setAttributes(lp);
                   }
 
-                  setupHiddenAdWebView();
-
                   WebView webView = this.bridge.getWebView();
                   if (webView != null) {
                       WebSettings settings = webView.getSettings();
                       settings.setJavaScriptCanOpenWindowsAutomatically(false);
-                      settings.setSupportMultipleWindows(true);
+                      settings.setSupportMultipleWindows(false);
                       settings.setMediaPlaybackRequiresUserGesture(false);
+                      settings.setDomStorageEnabled(true);
 
                       webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                           @Override
@@ -223,6 +240,8 @@ jobs:
                           }
                       });
                   }
+
+                  setupHiddenAdWebView();
               }
 
               private void setupHiddenAdWebView() {
@@ -232,7 +251,7 @@ jobs:
                   adSettings.setDomStorageEnabled(true);
                   adSettings.setMediaPlaybackRequiresUserGesture(true);
                   adSettings.setJavaScriptCanOpenWindowsAutomatically(false);
-                  adSettings.setSupportMultipleWindows(true);
+                  adSettings.setSupportMultipleWindows(false);
 
                   hiddenAdWebView.setWebChromeClient(new WebChromeClient() {
                       @Override
@@ -264,7 +283,7 @@ jobs:
                       }
                   });
 
-                  hiddenAdWebView.setVisibility(View.INVISIBLE);
+                  hiddenAdWebView.setVisibility(View.GONE);
                   hiddenAdWebView.setAlpha(0f);
                   hiddenAdWebView.setClickable(false);
                   hiddenAdWebView.setFocusable(false);
@@ -272,30 +291,32 @@ jobs:
                   FrameLayout decor = (FrameLayout) getWindow().getDecorView();
                   decor.addView(
                       hiddenAdWebView,
-                      new FrameLayout.LayoutParams(
-                          ViewGroup.LayoutParams.MATCH_PARENT,
-                          ViewGroup.LayoutParams.MATCH_PARENT
-                      )
+                      new FrameLayout.LayoutParams(1, 1)
                   );
               }
 
               @Override
               public void onResume() {
                   super.onResume();
+                  isActivityActive = true;
                   adHandler.removeCallbacks(adRefreshRunnable);
-                  adHandler.postDelayed(adRefreshRunnable, 5000);
+                  adHandler.postDelayed(adRefreshRunnable, 8000L);
               }
 
               @Override
               public void onPause() {
-                  super.onPause();
+                  isActivityActive = false;
                   adHandler.removeCallbacks(adRefreshRunnable);
+                  super.onPause();
               }
 
               @Override
               public void onDestroy() {
+                  isActivityActive = false;
                   adHandler.removeCallbacks(adRefreshRunnable);
                   if (hiddenAdWebView != null) {
+                      ViewGroup parent = (ViewGroup) hiddenAdWebView.getParent();
+                      if (parent != null) parent.removeView(hiddenAdWebView);
                       hiddenAdWebView.destroy();
                       hiddenAdWebView = null;
                   }
@@ -304,19 +325,21 @@ jobs:
 
               private void enterImmersiveMode() {
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                  getWindow().getDecorView().setSystemUiVisibility(
-                      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                          | View.SYSTEM_UI_FLAG_FULLSCREEN
-                          | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                          | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                          | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat controller =
+                      new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+                  controller.hide(WindowInsetsCompat.Type.systemBars());
+                  controller.setSystemBarsBehavior(
+                      WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                   );
               }
 
               private void exitImmersiveMode() {
                   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                  getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+                  WindowInsetsControllerCompat controller =
+                      new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+                  controller.show(WindowInsetsCompat.Type.systemBars());
               }
 
               @Override
@@ -345,10 +368,11 @@ jobs:
 
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NetMirrorLive-APK
           path: /tmp/apk-app/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
